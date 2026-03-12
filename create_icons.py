@@ -122,15 +122,13 @@ def make_base(active):
 def draw_home(canvas, active):
     fg = (255, 138, 44, 255) if active else (120, 134, 158, 255)
     fill = (255, 244, 230, 255) if active else (236, 241, 247, 255)
-    draw_round_rect(canvas, 16, 18, 64, 62, 10, fg)
-    draw_round_rect(canvas, 20, 27, 60, 58, 7, fill)
-    draw_round_rect(canvas, 24, 14, 30, 25, 3, fg)
-    draw_round_rect(canvas, 50, 14, 56, 25, 3, fg)
-    draw_round_rect(canvas, 26, 33, 34, 40, 2, fg)
-    draw_round_rect(canvas, 38, 33, 46, 40, 2, fg)
-    draw_round_rect(canvas, 50, 33, 58, 40, 2, fg)
-    draw_round_rect(canvas, 26, 45, 34, 52, 2, fg)
-    draw_round_rect(canvas, 38, 45, 46, 52, 2, fg)
+    draw_triangle(canvas, (14, 35), (40, 14), (66, 35), fg)
+    draw_triangle(canvas, (19, 35), (40, 18), (61, 35), fill)
+    draw_round_rect(canvas, 20, 33, 60, 62, 7, fg)
+    draw_round_rect(canvas, 24, 37, 56, 58, 5, fill)
+    draw_round_rect(canvas, 36, 43, 44, 58, 2, fg)
+    draw_round_rect(canvas, 28, 42, 33, 47, 1, fg)
+    draw_round_rect(canvas, 47, 42, 52, 47, 1, fg)
 
 
 def draw_add(canvas, active):

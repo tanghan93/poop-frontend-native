@@ -1,14 +1,17 @@
 <view class="page">
+  <view class="calendar-float-btn" bindtap="openCalendar">
+    <text class="calendar-float-icon">📅</text>
+  </view>
   <!-- 顶部统计卡片 -->
   <view class="card stats-card">
     <view class="stats-row">
       <view class="stats-item">
-        <text class="stats-number">{{stats.todayCount}}</text>
-        <text class="stats-label">今日记录</text>
-      </view>
-      <view class="stats-item">
         <text class="stats-number">{{stats.totalCount}}</text>
         <text class="stats-label">总记录</text>
+      </view>
+      <view class="stats-item stats-item-focus">
+        <text class="stats-number">{{stats.todayCount}}</text>
+        <text class="stats-label">今日记录</text>
       </view>
       <view class="stats-item">
         <text class="stats-number">{{stats.streakDays}}</text>

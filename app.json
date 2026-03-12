@@ -19,7 +19,7 @@
     "list": [
       {
         "pagePath": "pages/index/index",
-        "text": "日历",
+        "text": "首页",
         "iconPath": "images/home.png",
         "selectedIconPath": "images/home_active.png"
       },
