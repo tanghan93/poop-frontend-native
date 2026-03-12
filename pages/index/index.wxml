@@ -1,0 +1,148 @@
+<view class="page">
+  <!-- 顶部统计卡片 -->
+  <view class="card stats-card">
+    <view class="stats-row">
+      <view class="stats-item">
+        <text class="stats-number">{{stats.todayCount}}</text>
+        <text class="stats-label">今日记录</text>
+      </view>
+      <view class="stats-item">
+        <text class="stats-number">{{stats.totalCount}}</text>
+        <text class="stats-label">总记录</text>
+      </view>
+      <view class="stats-item">
+        <text class="stats-number">{{stats.streakDays}}</text>
+        <text class="stats-label">连续天数</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 中间主操作：拉一次 -->
+  <view class="main-area">
+    <view class="poop-btn {{poopBtnActive ? 'poop-btn-active' : ''}}" bindtap="startAddRecord" bindtouchstart="onPoopBtnFocus" bindtouchend="onPoopBtnBlur" bindtouchcancel="onPoopBtnBlur" hover-class="poop-btn-hover" hover-stay-time="120">
+      <view class="poop-btn-inner">
+        <text class="poop-emoji">{{iconMap.poop}}</text>
+        <text class="poop-text">拉一次</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 最近记录区域 -->
+  <view class="section-title">最近记录</view>
+  <view class="records-list" wx:if="{{recentRecords.length}}">
+    <view class="card record-card" wx:for="{{recentRecords}}" wx:key="id">
+      <view class="record-top">
+        <view class="record-meta-wrap">
+          <text class="record-date">{{item.displayDate}}</text>
+          <view class="record-time-wrap">
+            <text class="record-time-icon">🕒</text>
+            <text class="record-time">{{item.time}}</text>
+          </view>
+        </view>
+        <view class="record-delete" data-id="{{item.id}}" bindtap="deleteRecord">
+          <text class="record-delete-icon">🗑️</text>
+        </view>
+      </view>
+      <view class="record-tags">
+        <view class="tag {{item.typeClass}}">{{item.typeLabel}}</view>
+        <view class="tag tag-feeling">{{item.feelingLabel}}</view>
+      </view>
+      <view class="record-note">{{item.note || '—'}}</view>
+    </view>
+  </view>
+  <view wx:else class="empty-state">
+    <text class="empty-text">还没有记录，点上面按钮开始吧</text>
+  </view>
+</view>
+
+<!-- 添加记录前的准备动画蒙层 -->
+<view class="mask" wx:if="{{showPrep}}" catchtap="noop">
+  <view class="prep-content">
+    <text class="prep-title">准备好了吗？</text>
+    <view class="prep-visual">
+      <text class="prep-poop">{{iconMap.poop}}</text>
+      <text class="prep-toilet" wx:if="{{showPrepToilet}}">{{iconMap.toilet}}</text>
+      <text class="prep-splash" wx:if="{{showPrepSplash}}">{{iconMap.splash}}</text>
+    </view>
+    <text class="prep-subtitle" wx:if="{{showPrepBottomText}}">开始记录吧！</text>
+  </view>
+</view>
+
+<!-- 添加记录弹窗 -->
+<view class="mask" wx:if="{{showAddSheet}}" bindtap="closeAddSheet">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-header">
+      <text class="sheet-title">添加记录</text>
+      <text class="sheet-close" bindtap="closeAddSheet">✕</text>
+    </view>
+
+    <view class="field">
+      <text class="field-label">时间</text>
+      <picker mode="time" value="{{form.time}}" bindchange="onTimeChange">
+        <view class="time-input">
+          <text class="time-text">{{form.time}}</text>
+          <text class="time-icon">🕒</text>
+        </view>
+      </picker>
+    </view>
+
+    <view class="field">
+      <text class="field-label">类型</text>
+      <view class="option-grid">
+        <view class="option-item {{form.type===item.value?'option-item-active':''}}" wx:for="{{typeOptions}}" wx:key="value" data-value="{{item.value}}" bindtap="selectType">
+          {{item.label}}
+        </view>
+      </view>
+    </view>
+
+    <view class="field">
+      <text class="field-label">感受</text>
+      <view class="option-grid">
+        <view class="option-item {{form.feeling===item.value?'option-item-active':''}}" wx:for="{{feelingOptions}}" wx:key="value" data-value="{{item.value}}" bindtap="selectFeeling">
+          {{item.label}}
+        </view>
+      </view>
+    </view>
+
+    <view class="field">
+      <text class="field-label">备注（可选）</text>
+      <textarea class="note-input" value="{{form.note}}" placeholder="记录一些细节..." bindinput="onNoteInput" maxlength="200"></textarea>
+    </view>
+
+    <button class="save-btn" bindtap="saveRecord">保存记录</button>
+  </view>
+</view>
+
+<!-- 日历弹窗 -->
+<view class="mask" wx:if="{{showCalendar}}" bindtap="closeCalendar">
+  <view class="calendar-modal" catchtap="noop">
+    <view class="calendar-header">
+      <text class="calendar-title">日历</text>
+      <text class="calendar-close" bindtap="closeCalendar">✕</text>
+    </view>
+
+    <view class="month-bar">
+      <text class="month-nav" bindtap="prevMonth">‹</text>
+      <text class="month-title">{{calendarYear}}年 {{calendarMonth}}月</text>
+      <text class="month-nav" bindtap="nextMonth">›</text>
+    </view>
+
+    <view class="weekday-row">
+      <text class="weekday" wx:for="{{weekdays}}" wx:key="d">{{item}}</text>
+    </view>
+
+    <view class="days-grid">
+      <view class="day-cell {{item.isCurrentMonth?'':'day-muted'}} {{item.isSelected?'day-selected':''}}" wx:for="{{calendarDays}}" wx:key="key" data-date="{{item.date}}" bindtap="selectCalendarDay">
+        <text class="day-num">{{item.day}}</text>
+        <view class="day-mark" wx:if="{{item.hasRecord}}">
+          <text class="day-mark-emoji">{{iconMap.poop}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="calendar-legend">
+      <text class="legend-emoji">{{iconMap.poop}}</text>
+      <text class="legend-text">表示当天有记录</text>
+    </view>
+  </view>
+</view>

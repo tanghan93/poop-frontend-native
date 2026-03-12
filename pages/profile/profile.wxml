@@ -1,0 +1,82 @@
+<view class="page">
+  <view class="nav">
+    <view class="nav-left" bindtap="goBack">
+      <text class="nav-icon">←</text>
+    </view>
+    <text class="nav-title">个人中心</text>
+    <view class="nav-right"></view>
+  </view>
+
+  <view class="card profile-card">
+    <view class="profile-row">
+      <view class="avatar" bindtap="getUserProfile">
+        <text class="avatar-text">{{avatarText}}</text>
+      </view>
+      <view class="profile-info">
+        <text class="profile-name">{{nickname}}</text>
+        <text class="profile-subtitle">健康生活，从记录开始</text>
+      </view>
+    </view>
+
+    <view class="profile-stats">
+      <view class="stat-item">
+        <text class="stat-num">{{stats.totalCount}}</text>
+        <text class="stat-label">总记录</text>
+      </view>
+      <view class="stat-item">
+        <text class="stat-num">{{stats.streakDays}}</text>
+        <text class="stat-label">连续天数</text>
+      </view>
+      <view class="stat-item">
+        <text class="stat-num">{{stats.useDays}}</text>
+        <text class="stat-label">使用天数</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="card menu-card" bindtap="openCalendar">
+    <view class="menu-left">
+      <view class="menu-icon">📅</view>
+      <text class="menu-text">我的日历</text>
+    </view>
+    <text class="menu-arrow">›</text>
+  </view>
+
+  <view class="tip-card">
+    <text class="tip-title">💡 健康小贴士</text>
+    <text class="tip-text">每天定时排便有助于养成良好的肠道习惯，建议多喝水、多吃蔬菜水果，保持规律运动。</text>
+  </view>
+</view>
+
+<view class="mask" wx:if="{{showCalendar}}" bindtap="closeCalendar">
+  <view class="calendar-modal" catchtap="noop">
+    <view class="calendar-header">
+      <text class="calendar-title">日历</text>
+      <text class="calendar-close" bindtap="closeCalendar">✕</text>
+    </view>
+
+    <view class="month-bar">
+      <text class="month-nav" bindtap="prevMonth">‹</text>
+      <text class="month-title">{{calendarYear}}年 {{calendarMonth}}月</text>
+      <text class="month-nav" bindtap="nextMonth">›</text>
+    </view>
+
+    <view class="weekday-row">
+      <text class="weekday" wx:for="{{weekdays}}" wx:key="d">{{item}}</text>
+    </view>
+
+    <view class="days-grid">
+      <view class="day-cell {{item.isCurrentMonth?'':'day-muted'}} {{item.isSelected?'day-selected':''}}" wx:for="{{calendarDays}}" wx:key="key" data-date="{{item.date}}" bindtap="selectCalendarDay">
+        <text class="day-num">{{item.day}}</text>
+        <view class="day-mark" wx:if="{{item.hasRecord}}">
+          <text class="day-mark-emoji">💩</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="calendar-legend">
+      <text class="legend-emoji">💩</text>
+      <text class="legend-text">表示当天有记录</text>
+    </view>
+  </view>
+</view>

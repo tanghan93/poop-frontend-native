@@ -1,0 +1,77 @@
+<view class="page">
+  <view class="topbar">
+    <text class="title">记录</text>
+  </view>
+
+  <view wx:if="{{records.length}}">
+    <view class="card record-card" wx:for="{{records}}" wx:key="id">
+      <view class="record-top">
+        <view class="record-meta">
+          <text class="record-date">{{item.displayDate}}</text>
+          <text class="record-sep">·</text>
+          <text class="record-time">{{item.time}}</text>
+        </view>
+        <view class="record-delete" data-id="{{item.id}}" bindtap="deleteRecord">
+          <text class="record-delete-icon">🗑️</text>
+        </view>
+      </view>
+      <view class="record-tags">
+        <view class="tag tag-type">{{item.typeLabel}}</view>
+        <view class="tag tag-feeling">{{item.feelingLabel}}</view>
+      </view>
+      <view class="record-note">{{item.note || '—'}}</view>
+    </view>
+  </view>
+
+  <view wx:else class="empty-state">
+    <text class="empty-text">还没有记录</text>
+  </view>
+
+  <view class="add-btn" bindtap="openAddSheet">
+    <text class="add-btn-text">＋</text>
+  </view>
+</view>
+
+<view class="mask" wx:if="{{showAddSheet}}" bindtap="closeAddSheet">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-header">
+      <text class="sheet-title">添加记录</text>
+      <text class="sheet-close" bindtap="closeAddSheet">✕</text>
+    </view>
+
+    <view class="field">
+      <text class="field-label">时间</text>
+      <picker mode="time" value="{{form.time}}" bindchange="onTimeChange">
+        <view class="time-input">
+          <text class="time-text">{{form.time}}</text>
+          <text class="time-icon">🕒</text>
+        </view>
+      </picker>
+    </view>
+
+    <view class="field">
+      <text class="field-label">类型</text>
+      <view class="chips">
+        <view class="chip {{form.type===item.value?'chip-active':''}}" wx:for="{{typeOptions}}" wx:key="value" data-value="{{item.value}}" bindtap="selectType">
+          {{item.label}}
+        </view>
+      </view>
+    </view>
+
+    <view class="field">
+      <text class="field-label">感受</text>
+      <view class="chips">
+        <view class="chip {{form.feeling===item.value?'chip-active':''}}" wx:for="{{feelingOptions}}" wx:key="value" data-value="{{item.value}}" bindtap="selectFeeling">
+          {{item.label}}
+        </view>
+      </view>
+    </view>
+
+    <view class="field">
+      <text class="field-label">备注（可选）</text>
+      <textarea class="note-input" value="{{form.note}}" placeholder="记录一些细节..." bindinput="onNoteInput" maxlength="200"></textarea>
+    </view>
+
+    <button class="save-btn" bindtap="saveRecord">保存记录</button>
+  </view>
+</view>

@@ -1,0 +1,22 @@
+<!--pages/social/social.wxml-->
+<view class="container">
+  <block wx:if="{{feed.length > 0}}">
+    <view class="feed-item" wx:for="{{feed}}" wx:key="id">
+      <view class="feed-header">
+        <text class="feed-user">{{item.user.nickname}}</text>
+        <text class="feed-time">{{item.created_at}}</text>
+      </view>
+      <view class="feed-content">
+        <text>时长: {{item.duration}} 分钟</text>
+        <text>颜色: {{item.color}}</text>
+        <text>形状: {{item.shape}}</text>
+        <text>备注: {{item.note}}</text>
+      </view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="empty-feed">
+      <text>暂无动态，快去添加好友吧！</text>
+    </view>
+  </block>
+</view>

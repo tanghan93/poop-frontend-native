@@ -1,0 +1,231 @@
+.page {
+  padding: 28rpx 28rpx 130rpx;
+}
+
+.topbar {
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.title {
+  font-size: 34rpx;
+  font-weight: 800;
+  color: rgba(31, 42, 55, 0.92);
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 26rpx;
+  padding: 28rpx;
+  box-shadow: 0 10rpx 24rpx rgba(0, 0, 0, 0.06);
+}
+
+.record-card {
+  margin-top: 18rpx;
+}
+
+.record-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.record-meta {
+  display: flex;
+  align-items: center;
+  color: rgba(31, 42, 55, 0.7);
+  font-size: 24rpx;
+}
+
+.record-sep {
+  margin: 0 10rpx;
+}
+
+.record-delete {
+  width: 64rpx;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.record-delete-icon {
+  font-size: 30rpx;
+}
+
+.record-tags {
+  display: flex;
+  margin-top: 16rpx;
+}
+
+.tag {
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  margin-right: 14rpx;
+}
+
+.tag-type {
+  background: #eaf3ff;
+  color: #2f6fed;
+}
+
+.tag-feeling {
+  background: #f3eaff;
+  color: #7a35e8;
+}
+
+.record-note {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: rgba(31, 42, 55, 0.85);
+}
+
+.empty-state {
+  padding: 120rpx 0;
+  display: flex;
+  justify-content: center;
+}
+
+.empty-text {
+  color: rgba(31, 42, 55, 0.5);
+}
+
+.add-btn {
+  position: fixed;
+  right: 32rpx;
+  bottom: 44rpx;
+  width: 110rpx;
+  height: 110rpx;
+  border-radius: 55rpx;
+  background: linear-gradient(135deg, #ffbf4b 0%, #ff8a2c 100%);
+  box-shadow: 0 12rpx 26rpx rgba(255, 138, 44, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 80;
+}
+
+.add-btn-text {
+  color: #ffffff;
+  font-size: 54rpx;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 99;
+}
+
+.sheet {
+  width: 100%;
+  background: #ffffff;
+  border-top-left-radius: 30rpx;
+  border-top-right-radius: 30rpx;
+  padding: 26rpx 28rpx 34rpx;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 20rpx;
+}
+
+.sheet-title {
+  font-size: 34rpx;
+  font-weight: 800;
+}
+
+.sheet-close {
+  font-size: 34rpx;
+  color: rgba(31, 42, 55, 0.6);
+  padding: 10rpx;
+}
+
+.field {
+  margin-top: 22rpx;
+}
+
+.field-label {
+  display: block;
+  font-size: 24rpx;
+  color: rgba(31, 42, 55, 0.65);
+  margin-bottom: 14rpx;
+}
+
+.time-input {
+  height: 88rpx;
+  border-radius: 18rpx;
+  background: #f7f7fb;
+  padding: 0 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.time-text {
+  font-size: 30rpx;
+  color: rgba(31, 42, 55, 0.9);
+}
+
+.time-icon {
+  font-size: 28rpx;
+  opacity: 0.7;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.chip {
+  padding: 16rpx 26rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid rgba(31, 42, 55, 0.12);
+  margin-right: 16rpx;
+  margin-bottom: 16rpx;
+  font-size: 24rpx;
+  color: rgba(31, 42, 55, 0.85);
+}
+
+.chip-active {
+  border-color: #ff8a2c;
+  background: rgba(255, 138, 44, 0.12);
+  color: #ff7a24;
+  font-weight: 700;
+}
+
+.note-input {
+  width: 100%;
+  min-height: 150rpx;
+  border-radius: 18rpx;
+  background: #f7f7fb;
+  padding: 18rpx 22rpx;
+  box-sizing: border-box;
+  font-size: 26rpx;
+}
+
+.save-btn {
+  margin-top: 26rpx;
+  height: 92rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #ffb84b 0%, #ff8a2c 100%);
+  color: #ffffff;
+  font-size: 30rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
