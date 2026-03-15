@@ -1,20 +1,22 @@
 <view class="page">
-  <view class="calendar-float-btn" bindtap="openCalendar">
-    <text class="calendar-float-icon">📅</text>
-  </view>
+  <block wx:if="{{isLoggedIn}}">
+    <view class="calendar-float-btn" bindtap="openCalendar">
+      <text class="calendar-float-icon">📅</text>
+    </view>
+  </block>
   <!-- 顶部统计卡片 -->
   <view class="card stats-card">
     <view class="stats-row">
       <view class="stats-item">
-        <text class="stats-number">{{stats.totalCount}}</text>
+        <text class="stats-number">{{isLoggedIn ? stats.totalCount : '-'}}</text>
         <text class="stats-label">总记录</text>
       </view>
       <view class="stats-item stats-item-focus">
-        <text class="stats-number">{{stats.todayCount}}</text>
+        <text class="stats-number">{{isLoggedIn ? stats.todayCount : '-'}}</text>
         <text class="stats-label">今日记录</text>
       </view>
       <view class="stats-item">
-        <text class="stats-number">{{stats.streakDays}}</text>
+        <text class="stats-number">{{isLoggedIn ? stats.streakDays : '-'}}</text>
         <text class="stats-label">连续天数</text>
       </view>
     </view>
@@ -22,17 +24,27 @@
 
   <!-- 中间主操作：拉一次 -->
   <view class="main-area">
-    <view class="poop-btn {{poopBtnActive ? 'poop-btn-active' : ''}}" bindtap="startAddRecord" bindtouchstart="onPoopBtnFocus" bindtouchend="onPoopBtnBlur" bindtouchcancel="onPoopBtnBlur" hover-class="poop-btn-hover" hover-stay-time="120">
-      <view class="poop-btn-inner">
-        <text class="poop-emoji">{{iconMap.poop}}</text>
-        <text class="poop-text">拉一次</text>
+    <block wx:if="{{isLoggedIn}}">
+      <view class="poop-btn {{poopBtnActive ? 'poop-btn-active' : ''}}" bindtap="startAddRecord" bindtouchstart="onPoopBtnFocus" bindtouchend="onPoopBtnBlur" bindtouchcancel="onPoopBtnBlur" hover-class="poop-btn-hover" hover-stay-time="120">
+        <view class="poop-btn-inner">
+          <text class="poop-emoji">{{iconMap.poop}}</text>
+          <text class="poop-text">拉一次</text>
+        </view>
       </view>
-    </view>
+    </block>
+    <block wx:else>
+      <button class="poop-btn {{poopBtnActive ? 'poop-btn-active' : ''}}" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber" bindtouchstart="onPoopBtnFocus" bindtouchend="onPoopBtnBlur" bindtouchcancel="onPoopBtnBlur" hover-class="poop-btn-hover" hover-stay-time="120">
+        <view class="poop-btn-inner">
+          <text class="poop-emoji">{{iconMap.poop}}</text>
+          <text class="poop-text">拉一次</text>
+        </view>
+      </button>
+    </block>
   </view>
 
   <!-- 最近记录区域 -->
   <view class="section-title">最近记录</view>
-  <view class="records-list" wx:if="{{recentRecords.length}}">
+  <view class="records-list" wx:if="{{isLoggedIn && recentRecords.length}}">
     <view class="card record-card" wx:for="{{recentRecords}}" wx:key="id">
       <view class="record-top">
         <view class="record-meta-wrap">
@@ -52,6 +64,9 @@
       </view>
       <view class="record-note">{{item.note || '—'}}</view>
     </view>
+  </view>
+  <view wx:elif="{{!isLoggedIn}}" class="empty-state">
+    <text class="empty-text">请先登录以查看记录</text>
   </view>
   <view wx:else class="empty-state">
     <text class="empty-text">还没有记录，点上面按钮开始吧</text>
@@ -139,6 +154,7 @@
         <text class="day-num">{{item.day}}</text>
         <view class="day-mark" wx:if="{{item.hasRecord}}">
           <text class="day-mark-emoji">{{iconMap.poop}}</text>
+          <text class="day-mark-count" wx:if="{{item.recordCount > 1}}">×{{item.recordCount}}</text>
         </view>
       </view>
     </view>

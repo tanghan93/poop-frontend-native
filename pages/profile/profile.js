@@ -15,15 +15,18 @@ function getRecords() {
   return list
 }
 
-function getUniqueDateSet(records) {
-  const set = {}
+// 把记录列表转成日期次数统计，用于日历展示
+function getDailyCounts(records) {
+  const counts = {}
   records.forEach(r => {
-    if (r && r.date) set[r.date] = true
+    if (r && r.date) {
+      counts[r.date] = (counts[r.date] || 0) + 1
+    }
   })
-  return set
+  return counts
 }
 
-function buildMonthCalendar(year, month, selectedDateStr, dateSet) {
+function buildMonthCalendar(year, month, selectedDateStr, dailyCounts) {
   const first = new Date(year, month - 1, 1)
   const firstDow = first.getDay()
   const start = new Date(year, month - 1, 1 - firstDow)
@@ -33,12 +36,14 @@ function buildMonthCalendar(year, month, selectedDateStr, dateSet) {
     d.setDate(start.getDate() + i)
     const dateStr = toDateStr(d)
     const isCurrentMonth = d.getMonth() === month - 1
+    const count = dailyCounts[dateStr] || 0
     days.push({
       key: dateStr,
       day: d.getDate(),
       date: dateStr,
       isCurrentMonth,
-      hasRecord: !!dateSet[dateStr],
+      hasRecord: count > 0,
+      recordCount: count,
       isSelected: dateStr === selectedDateStr
     })
   }
@@ -47,12 +52,12 @@ function buildMonthCalendar(year, month, selectedDateStr, dateSet) {
 
 function buildStats(records) {
   const totalCount = records.length
-  const dateSet = getUniqueDateSet(records)
+  const dailyCounts = getDailyCounts(records)
   let streakDays = 0
   let cursor = new Date()
   while (true) {
     const key = toDateStr(cursor)
-    if (!dateSet[key]) break
+    if (!dailyCounts[key]) break
     streakDays += 1
     cursor.setDate(cursor.getDate() - 1)
   }
@@ -77,6 +82,8 @@ Page({
   data: {
     nickname: '用户昵称',
     avatarText: 'U',
+    phone: '',
+    isLoggedIn: false,
     stats: {
       totalCount: 0,
       streakDays: 0,
@@ -91,23 +98,36 @@ Page({
   },
 
   onShow() {
-    const user = wx.getStorageSync(USER_KEY)
+    const app = getApp()
+    const user = app.globalData.userInfo
+    const isLoggedIn = app.globalData.isLoggedIn
     const nickname = user && user.nickName ? user.nickName : '用户昵称'
     const avatarText = nickname ? nickname.slice(0, 1).toUpperCase() : 'U'
-    this.setData({ nickname, avatarText })
-    this.refresh()
+    const phone = user && user.phone ? user.phone : ''
+    
+    this.setData({ 
+      nickname, 
+      avatarText, 
+      phone,
+      isLoggedIn 
+    })
+    
+    if (isLoggedIn) {
+      this.refresh()
+    }
   },
 
   refresh() {
+    if (!this.data.isLoggedIn) return
     const records = getRecords()
     const stats = buildStats(records)
-    const dateSet = getUniqueDateSet(records)
+    const dailyCounts = getDailyCounts(records)
 
     const selectedDate = this.data.selectedDate || toDateStr(new Date())
     const d = selectedDate.split('-').map(v => parseInt(v, 10))
     const year = d[0] || new Date().getFullYear()
     const month = d[1] || new Date().getMonth() + 1
-    const calendarDays = buildMonthCalendar(year, month, selectedDate, dateSet)
+    const calendarDays = buildMonthCalendar(year, month, selectedDate, dailyCounts)
 
     this.setData({
       stats,
@@ -118,16 +138,56 @@ Page({
     })
   },
 
-  noop() {},
+  // 获取手机号并登录
+  onGetPhoneNumber(e) {
+    if (e.detail.errMsg === 'getPhoneNumber:ok') {
+      const app = getApp()
+      wx.showLoading({ title: '登录中...' })
+      app.login({ 
+        phone: '138****' + Math.floor(Math.random() * 9000 + 1000),
+        nickName: '拉屎达人'
+      }).then((user) => {
+        wx.hideLoading()
+        this.setData({ 
+          isLoggedIn: true,
+          nickname: user.nickName,
+          avatarText: user.nickName.slice(0, 1).toUpperCase(),
+          phone: user.phone
+        })
+        wx.showToast({ title: '登录成功', icon: 'success' })
+        this.refresh()
+      })
+    } else {
+      wx.showToast({ title: '登录失败', icon: 'none' })
+    }
+  },
 
-  goBack() {
-    wx.navigateBack({
-      delta: 1,
-      fail: () => {
-        wx.switchTab({ url: '/pages/index/index' })
+  onLogout() {
+    const app = getApp()
+    wx.showModal({
+      title: '提示',
+      content: '确定要退出登录吗？',
+      success: (res) => {
+        if (res.confirm) {
+          app.logout()
+          this.setData({
+            isLoggedIn: false,
+            nickname: '用户昵称',
+            avatarText: 'U',
+            phone: '',
+            stats: {
+              totalCount: 0,
+              streakDays: 0,
+              useDays: 0
+            }
+          })
+          wx.showToast({ title: '已退出', icon: 'success' })
+        }
       }
     })
   },
+
+  noop() {},
 
   getUserProfile() {
     wx.getUserProfile({
@@ -156,8 +216,8 @@ Page({
       y -= 1
       m = 12
     }
-    const dateSet = getUniqueDateSet(getRecords())
-    const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dateSet)
+    const dailyCounts = getDailyCounts(getRecords())
+    const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dailyCounts)
     this.setData({ calendarYear: y, calendarMonth: m, calendarDays })
   },
 
@@ -168,8 +228,8 @@ Page({
       y += 1
       m = 1
     }
-    const dateSet = getUniqueDateSet(getRecords())
-    const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dateSet)
+    const dailyCounts = getDailyCounts(getRecords())
+    const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dailyCounts)
     this.setData({ calendarYear: y, calendarMonth: m, calendarDays })
   },
 

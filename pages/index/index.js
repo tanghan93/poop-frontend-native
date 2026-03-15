@@ -38,13 +38,15 @@ function saveRecords(list) {
   wx.setStorageSync(STORAGE_KEY, list)
 }
 
-// 把记录列表转成日期集合，用于日历高亮与连续天数计算
-function getUniqueDateSet(records) {
-  const set = {}
+// 把记录列表转成日期次数统计，用于日历展示
+function getDailyCounts(records) {
+  const counts = {}
   records.forEach(r => {
-    if (r && r.date) set[r.date] = true
+    if (r && r.date) {
+      counts[r.date] = (counts[r.date] || 0) + 1
+    }
   })
-  return set
+  return counts
 }
 
 // 计算顶部统计：今日次数、总次数、连续打卡天数
@@ -52,12 +54,12 @@ function buildStats(records) {
   const todayStr = toDateStr(new Date())
   const todayCount = records.filter(r => r.date === todayStr).length
   const totalCount = records.length
-  const dateSet = getUniqueDateSet(records)
+  const counts = getDailyCounts(records)
   let streakDays = 0
   let cursor = new Date()
   while (true) {
     const key = toDateStr(cursor)
-    if (!dateSet[key]) break
+    if (!counts[key]) break
     streakDays += 1
     cursor.setDate(cursor.getDate() - 1)
   }
@@ -65,7 +67,7 @@ function buildStats(records) {
 }
 
 // 构建 6 行 * 7 列日历网格，包含当月与前后补位日期
-function buildMonthCalendar(year, month, selectedDateStr, dateSet) {
+function buildMonthCalendar(year, month, selectedDateStr, dailyCounts) {
   const first = new Date(year, month - 1, 1)
   const firstDow = first.getDay()
   const start = new Date(year, month - 1, 1 - firstDow)
@@ -75,12 +77,14 @@ function buildMonthCalendar(year, month, selectedDateStr, dateSet) {
     d.setDate(start.getDate() + i)
     const dateStr = toDateStr(d)
     const isCurrentMonth = d.getMonth() === month - 1
+    const count = dailyCounts[dateStr] || 0
     days.push({
       key: dateStr,
       day: d.getDate(),
       date: dateStr,
       isCurrentMonth,
-      hasRecord: !!dateSet[dateStr],
+      hasRecord: count > 0,
+      recordCount: count,
       isSelected: dateStr === selectedDateStr
     })
   }
@@ -144,16 +148,43 @@ Page({
     calendarYear: 0,
     calendarMonth: 0,
     // 日历网格数据
-    calendarDays: []
+    calendarDays: [],
+    // 登录状态
+    isLoggedIn: false
   },
 
   // 页面显示时初始化选中日期并刷新所有展示数据
   onShow() {
+    const app = getApp()
+    this.setData({ isLoggedIn: app.globalData.isLoggedIn })
+    
     const todayStr = toDateStr(new Date())
     if (!this.data.selectedDate) {
       this.setData({ selectedDate: todayStr })
     }
     this.refresh()
+  },
+
+  // 获取手机号并登录
+  onGetPhoneNumber(e) {
+    this.setData({ poopBtnActive: false })
+    if (e.detail.errMsg === 'getPhoneNumber:ok') {
+      const app = getApp()
+      // e.detail.code 是小程序获取手机号的凭证
+      wx.showLoading({ title: '登录中...' })
+      app.login({ 
+        phone: '138****' + Math.floor(Math.random() * 9000 + 1000), // 模拟获取到的手机号
+        nickName: '拉屎达人'
+      }).then(() => {
+        wx.hideLoading()
+        this.setData({ isLoggedIn: true })
+        wx.showToast({ title: '登录成功', icon: 'success' })
+        // 登录成功后刷新页面显示统计和记录，由用户再次点击触发记录
+        this.refresh()
+      })
+    } else {
+      wx.showToast({ title: '登录失败', icon: 'none' })
+    }
   },
 
   // 页面隐藏时清理动画计时器，避免定时任务泄漏
@@ -186,11 +217,11 @@ Page({
     }))
 
     // 基于记录日期集合构建日历数据
-    const dateSet = getUniqueDateSet(records)
+    const dailyCounts = getDailyCounts(records)
     const d = selectedDate.split('-').map(v => parseInt(v, 10))
     const year = d[0] || new Date().getFullYear()
     const month = d[1] || new Date().getMonth() + 1
-    const calendarDays = buildMonthCalendar(year, month, selectedDate, dateSet)
+    const calendarDays = buildMonthCalendar(year, month, selectedDate, dailyCounts)
 
     this.setData({
       stats,
@@ -228,8 +259,8 @@ Page({
       y -= 1
       m = 12
     }
-    const dateSet = getUniqueDateSet(getRecords())
-    const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dateSet)
+    const dailyCounts = getDailyCounts(getRecords())
+    const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dailyCounts)
     this.setData({ calendarYear: y, calendarMonth: m, calendarDays })
   },
 
@@ -241,8 +272,8 @@ Page({
       y += 1
       m = 1
     }
-    const dateSet = getUniqueDateSet(getRecords())
-    const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dateSet)
+    const dailyCounts = getDailyCounts(getRecords())
+    const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dailyCounts)
     this.setData({ calendarYear: y, calendarMonth: m, calendarDays })
   },
 
