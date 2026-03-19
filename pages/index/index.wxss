@@ -75,7 +75,7 @@
 .poop-btn {
   width: 360rpx;
   height: 360rpx;
-  border-radius: 180rpx;
+  border-radius: 9999rpx;
   background: linear-gradient(180deg, #ffbf4b 0%, #ff8a2c 100%);
   display: flex;
   align-items: center;
@@ -83,7 +83,9 @@
   padding: 0;
   border: none;
   line-height: normal;
-  overflow: visible;
+  overflow: hidden;
+  box-sizing: border-box;
+  position: relative;
 }
 
 .poop-btn::after {
@@ -93,13 +95,15 @@
 .poop-btn-inner {
   width: 316rpx;
   height: 316rpx;
-  border-radius: 158rpx;
+  border-radius: 9999rpx;
   background: rgba(255, 255, 255, 0.12);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
 }
+
 
 .poop-emoji {
   font-size: 80rpx;
@@ -128,6 +132,17 @@
 
 .records-list {
   min-height: 260rpx;
+}
+
+.records-footer {
+  padding: 18rpx 0 6rpx;
+  display: flex;
+  justify-content: center;
+}
+
+.records-footer text {
+  color: rgba(31, 42, 55, 0.45);
+  font-size: 28rpx;
 }
 
 .record-card {

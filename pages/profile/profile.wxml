@@ -1,4 +1,5 @@
 <view class="page">
+  <!-- 用户信息卡：登录态/未登录态 -->
   <view class="card profile-card">
     <block wx:if="{{isLoggedIn}}">
       <view class="profile-row">
@@ -7,24 +8,25 @@
         </view>
         <view class="profile-info">
           <text class="profile-name">{{nickname}}</text>
-          <text class="profile-subtitle">{{phone}}</text>
+          <text class="profile-subtitle" wx:if="{{phone}}">{{phone}}</text>
         </view>
       </view>
     </block>
     <block wx:else>
-      <button class="login-btn-wrap" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber">
+      <button class="login-btn-wrap" bindtap="onLogin">
         <view class="profile-row">
           <view class="avatar">
             <text class="avatar-text">?</text>
           </view>
           <view class="profile-info">
-            <text class="profile-name">点击授权登录</text>
+            <text class="profile-name">点击登录</text>
             <text class="profile-subtitle">登录后查看完整统计</text>
           </view>
         </view>
       </button>
     </block>
 
+    <!-- 统计区：未登录展示占位 -->
     <view class="profile-stats">
       <view class="stat-item">
         <text class="stat-num">{{isLoggedIn ? stats.totalCount : '-'}}</text>
@@ -41,6 +43,7 @@
     </view>
   </view>
 
+  <!-- 功能入口：当前仅保留“我的日历” -->
   <block wx:if="{{isLoggedIn}}">
     <view class="card menu-card" bindtap="openCalendar">
       <view class="menu-left">
@@ -51,16 +54,19 @@
     </view>
   </block>
 
+  <!-- 退出登录 -->
   <view class="logout-area" wx:if="{{isLoggedIn}}">
     <button class="card logout-btn" bindtap="onLogout">退出登录</button>
   </view>
 
+  <!-- 健康小贴士（静态文案） -->
   <view class="tip-card">
     <text class="tip-title">💡 健康小贴士</text>
     <text class="tip-text">每天定时排便有助于养成良好的肠道习惯，建议多喝水、多吃蔬菜水果，保持规律运动。</text>
   </view>
 </view>
 
+<!-- 日历弹窗：月视图 + 记录标记 -->
 <view class="mask" wx:if="{{showCalendar}}" bindtap="closeCalendar">
   <view class="calendar-modal" catchtap="noop">
     <view class="calendar-header">

@@ -1,5 +1,6 @@
-const STORAGE_KEY = 'poop_records_v1'
-const USER_KEY = 'poop_user_v1'
+// 我的页：展示登录信息、统计数据，并提供月视图日历
+// 数据来源：poop-backend 接口（/home、/records）
+const request = require('../../utils/request')
 
 function pad2(n) {
   return String(n).padStart(2, '0')
@@ -7,12 +8,6 @@ function pad2(n) {
 
 function toDateStr(d) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
-}
-
-function getRecords() {
-  const list = wx.getStorageSync(STORAGE_KEY) || []
-  if (!Array.isArray(list)) return []
-  return list
 }
 
 // 把记录列表转成日期次数统计，用于日历展示
@@ -50,45 +45,58 @@ function buildMonthCalendar(year, month, selectedDateStr, dailyCounts) {
   return days
 }
 
-function buildStats(records) {
-  const totalCount = records.length
-  const dailyCounts = getDailyCounts(records)
-  let streakDays = 0
-  let cursor = new Date()
-  while (true) {
-    const key = toDateStr(cursor)
-    if (!dailyCounts[key]) break
-    streakDays += 1
-    cursor.setDate(cursor.getDate() - 1)
+function calcUseDays(records) {
+  if (!Array.isArray(records) || !records.length) return 0
+  let minDateStr = ''
+  for (let i = 0; i < records.length; i += 1) {
+    const d = records[i] && records[i].date ? String(records[i].date) : ''
+    if (!d) continue
+    if (!minDateStr || d < minDateStr) minDateStr = d
   }
+  if (!minDateStr) return 0
+  const parts = minDateStr.split('-').map(v => parseInt(v, 10))
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return 0
+  const start = new Date(parts[0], parts[1] - 1, parts[2])
+  const today = new Date()
+  const diff = Math.floor(
+    (new Date(toDateStr(today)).getTime() - new Date(toDateStr(start)).getTime()) / (24 * 60 * 60 * 1000)
+  )
+  return diff >= 0 ? diff + 1 : 0
+}
 
-  let useDays = 0
-  if (records.length) {
-    const sorted = records.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-    const firstDate = sorted[0].date
-    const parts = (firstDate || '').split('-').map(v => parseInt(v, 10))
-    if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
-      const start = new Date(parts[0], parts[1] - 1, parts[2])
-      const today = new Date()
-      const diff = Math.floor((new Date(toDateStr(today)).getTime() - new Date(toDateStr(start)).getTime()) / (24 * 60 * 60 * 1000))
-      useDays = diff + 1
-    }
+function fetchAllRecordsPaged() {
+  const pageSize = 100
+  const items = []
+  let page = 1
+  const next = () => {
+    return request('/records/page', { data: { page, pageSize } }).then(res => {
+      const resItems = res && Array.isArray(res.items) ? res.items : []
+      items.push(...resItems)
+      if (res && res.hasMore) {
+        page += 1
+        if (page > 200) return items
+        return next()
+      }
+      return items
+    })
   }
-
-  return { totalCount, streakDays, useDays }
+  return next()
 }
 
 Page({
   data: {
+    // 展示用的用户信息（登录后从 globalData 取值）
     nickname: '用户昵称',
     avatarText: 'U',
     phone: '',
     isLoggedIn: false,
+    // 展示用统计：总记录、连续天数、使用天数
     stats: {
       totalCount: 0,
       streakDays: 0,
       useDays: 0
     },
+    // 日历弹窗状态与数据
     showCalendar: false,
     weekdays: ['日', '一', '二', '三', '四', '五', '六'],
     selectedDate: '',
@@ -99,69 +107,80 @@ Page({
 
   onShow() {
     const app = getApp()
-    const user = app.globalData.userInfo
-    const isLoggedIn = app.globalData.isLoggedIn
-    const nickname = user && user.nickName ? user.nickName : '用户昵称'
-    const avatarText = nickname ? nickname.slice(0, 1).toUpperCase() : 'U'
-    const phone = user && user.phone ? user.phone : ''
-    
-    this.setData({ 
-      nickname, 
-      avatarText, 
-      phone,
-      isLoggedIn 
-    })
-    
-    if (isLoggedIn) {
-      this.refresh()
+    const sync = () => {
+      const user = app.globalData.userInfo
+      const isLoggedIn = app.globalData.isLoggedIn
+      const nickname = user && (user.nickname || user.nickName) ? (user.nickname || user.nickName) : '用户昵称'
+      const avatarText = nickname ? nickname.slice(0, 1).toUpperCase() : 'U'
+      const phone = user && user.phone ? user.phone : ''
+      this.setData({
+        nickname,
+        avatarText,
+        phone,
+        isLoggedIn
+      })
+      if (isLoggedIn) this.refresh()
     }
+    app.ensureLoggedIn().then(sync).catch(sync)
   },
 
+  // 刷新统计与日历：读取缓存 -> 计算统计 -> 构建日历网格
   refresh() {
     if (!this.data.isLoggedIn) return
-    const records = getRecords()
-    const stats = buildStats(records)
-    const dailyCounts = getDailyCounts(records)
-
     const selectedDate = this.data.selectedDate || toDateStr(new Date())
     const d = selectedDate.split('-').map(v => parseInt(v, 10))
     const year = d[0] || new Date().getFullYear()
     const month = d[1] || new Date().getMonth() + 1
-    const calendarDays = buildMonthCalendar(year, month, selectedDate, dailyCounts)
 
-    this.setData({
-      stats,
-      selectedDate,
-      calendarYear: year,
-      calendarMonth: month,
-      calendarDays
-    })
+    Promise.all([request('/home'), fetchAllRecordsPaged()])
+      .then(([homeStats, records]) => {
+        const list = Array.isArray(records) ? records : []
+        const dailyCounts = getDailyCounts(list)
+        this._dailyCounts = dailyCounts
+        const useDays = calcUseDays(list)
+        const stats = {
+          totalCount: homeStats && typeof homeStats.totalCount === 'number' ? homeStats.totalCount : list.length,
+          streakDays: homeStats && typeof homeStats.streakDays === 'number' ? homeStats.streakDays : 0,
+          useDays
+        }
+
+        this.setData({
+          stats,
+          selectedDate,
+          calendarYear: year,
+          calendarMonth: month,
+          calendarDays: buildMonthCalendar(year, month, selectedDate, dailyCounts)
+        })
+      })
+      .catch(err => {
+        wx.showToast({ title: err && err.message ? err.message : '刷新失败', icon: 'none' })
+      })
   },
 
-  // 获取手机号并登录
-  onGetPhoneNumber(e) {
-    if (e.detail.errMsg === 'getPhoneNumber:ok') {
-      const app = getApp()
-      wx.showLoading({ title: '登录中...' })
-      app.login({ 
-        phone: '138****' + Math.floor(Math.random() * 9000 + 1000),
-        nickName: '拉屎达人'
-      }).then((user) => {
+  onLogin() {
+    const app = getApp()
+    wx.showLoading({ title: '登录中...' })
+    app.ensureLoggedIn()
+      .then((user) => {
         wx.hideLoading()
-        this.setData({ 
+        const nickname = user && user.nickName ? user.nickName : '用户昵称'
+        const phone = user && user.phone ? user.phone : ''
+        this.setData({
           isLoggedIn: true,
-          nickname: user.nickName,
-          avatarText: user.nickName.slice(0, 1).toUpperCase(),
-          phone: user.phone
+          nickname,
+          avatarText: nickname.slice(0, 1).toUpperCase(),
+          phone
         })
         wx.showToast({ title: '登录成功', icon: 'success' })
         this.refresh()
       })
-    } else {
-      wx.showToast({ title: '登录失败', icon: 'none' })
-    }
+      .catch(err => {
+        wx.hideLoading()
+        wx.showToast({ title: err && err.message ? err.message : '登录失败', icon: 'none' })
+      })
   },
 
+  // 退出登录：清空缓存中的用户信息与 token（模拟），并重置页面展示
   onLogout() {
     const app = getApp()
     wx.showModal({
@@ -189,17 +208,6 @@ Page({
 
   noop() {},
 
-  getUserProfile() {
-    wx.getUserProfile({
-      desc: '用于展示昵称',
-      success: res => {
-        wx.setStorageSync(USER_KEY, res.userInfo)
-        const nickname = res.userInfo.nickName || '用户昵称'
-        this.setData({ nickname, avatarText: nickname.slice(0, 1).toUpperCase() })
-      }
-    })
-  },
-
   openCalendar() {
     this.setData({ showCalendar: true })
     this.refresh()
@@ -216,7 +224,7 @@ Page({
       y -= 1
       m = 12
     }
-    const dailyCounts = getDailyCounts(getRecords())
+    const dailyCounts = this._dailyCounts || {}
     const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dailyCounts)
     this.setData({ calendarYear: y, calendarMonth: m, calendarDays })
   },
@@ -228,7 +236,7 @@ Page({
       y += 1
       m = 1
     }
-    const dailyCounts = getDailyCounts(getRecords())
+    const dailyCounts = this._dailyCounts || {}
     const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dailyCounts)
     this.setData({ calendarYear: y, calendarMonth: m, calendarDays })
   },

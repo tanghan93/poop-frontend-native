@@ -1,8 +1,10 @@
 <view class="page">
+  <!-- 顶部标题 -->
   <view class="topbar">
     <text class="title">记录</text>
   </view>
 
+  <!-- 历史记录列表 / 空状态 -->
   <view wx:if="{{records.length}}">
     <view class="card record-card" wx:for="{{records}}" wx:key="id">
       <view class="record-top">
@@ -27,11 +29,13 @@
     <text class="empty-text">还没有记录</text>
   </view>
 
+  <!-- 悬浮添加按钮 -->
   <view class="add-btn" bindtap="openAddSheet">
     <text class="add-btn-text">＋</text>
   </view>
 </view>
 
+<!-- 底部弹窗：添加记录 -->
 <view class="mask" wx:if="{{showAddSheet}}" bindtap="closeAddSheet">
   <view class="sheet" catchtap="noop">
     <view class="sheet-header">

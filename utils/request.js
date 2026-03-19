@@ -1,8 +1,10 @@
-const app = getApp()
+const USER_KEY = 'poop_user_v1'
+const TOKEN_KEY = 'token'
 
 const request = (url, options = {}) => {
   return new Promise((resolve, reject) => {
-    let token = wx.getStorageSync('token');
+    const app = getApp()
+    let token = wx.getStorageSync(TOKEN_KEY);
     
     let header = {
       'content-type': 'application/json',
@@ -14,7 +16,8 @@ const request = (url, options = {}) => {
     }
 
     // 处理完整的 URL
-    let fullUrl = url.startsWith('http') ? url : (app.globalData.baseUrl + url);
+    const baseUrl = app && app.globalData && app.globalData.baseUrl ? String(app.globalData.baseUrl) : ''
+    let fullUrl = url.startsWith('http') ? url : (baseUrl + url);
 
     wx.request({
       url: fullUrl,
@@ -25,7 +28,12 @@ const request = (url, options = {}) => {
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(res.data);
         } else if (res.statusCode === 401) {
-          wx.removeStorageSync('token');
+          wx.removeStorageSync(USER_KEY);
+          wx.removeStorageSync(TOKEN_KEY);
+          if (app && app.globalData) {
+            app.globalData.userInfo = null
+            app.globalData.isLoggedIn = false
+          }
           wx.showToast({
             title: '请先登录',
             icon: 'none'

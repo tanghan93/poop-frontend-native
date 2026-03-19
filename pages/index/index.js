@@ -1,4 +1,6 @@
-const STORAGE_KEY = 'poop_records_v1'
+// 首页：统计 + 最近记录 + 添加记录弹窗 + 日历筛选
+// 数据来源：poop-backend 接口（/home、/records、/records/page）
+const request = require('../../utils/request')
 
 // 把数字补成两位字符串，例如 3 -> "03"
 function pad2(n) {
@@ -24,18 +26,6 @@ function getTypeClass(type) {
   if (type === 'soft') return 'tag-type-soft'
   if (type === 'diarrhea') return 'tag-type-diarrhea'
   return 'tag-type-default'
-}
-
-// 从本地缓存读取所有记录，且保证返回值一定是数组
-function getRecords() {
-  const list = wx.getStorageSync(STORAGE_KEY) || []
-  if (!Array.isArray(list)) return []
-  return list
-}
-
-// 把记录列表写回本地缓存
-function saveRecords(list) {
-  wx.setStorageSync(STORAGE_KEY, list)
 }
 
 // 把记录列表转成日期次数统计，用于日历展示
@@ -91,6 +81,62 @@ function buildMonthCalendar(year, month, selectedDateStr, dailyCounts) {
   return days
 }
 
+function mapRecordForUI(r, typeOptions, feelingOptions) {
+  const date = r && r.date ? String(r.date) : ''
+  const time = r && r.time ? String(r.time) : ''
+  const type = r && r.type ? String(r.type) : ''
+  const feeling = r && r.feeling ? String(r.feeling) : ''
+  const note = r && typeof r.note === 'string' ? r.note : (r && r.note != null ? String(r.note) : '')
+
+  const createdAt =
+    (r && typeof r.createdAt === 'number' ? r.createdAt : 0) ||
+    (r && typeof r.created_at === 'number' ? r.created_at : 0) ||
+    0
+
+  const displayDate = date ? formatDisplayDate(date) : ''
+  const displayDateTime = date && time ? `${displayDate} ${time}` : (displayDate || time)
+
+  return {
+    ...r,
+    date,
+    time,
+    type,
+    feeling,
+    note,
+    createdAt,
+    displayDate,
+    displayDateTime,
+    typeLabel: (typeOptions.find(o => o.value === type) || {}).label || type,
+    feelingLabel: (feelingOptions.find(o => o.value === feeling) || {}).label || feeling,
+    typeClass: getTypeClass(type)
+  }
+}
+
+function fetchRecordsPage(page, pageSize) {
+  return request('/records/page', { data: { page, pageSize } }).then(res => {
+    const items = res && Array.isArray(res.items) ? res.items : []
+    const hasMore = !!(res && res.hasMore)
+    return { items, hasMore }
+  })
+}
+
+function fetchAllRecordsPaged(pageSize = 200) {
+  const items = []
+  let page = 1
+  const next = () => {
+    return fetchRecordsPage(page, pageSize).then(res => {
+      items.push(...res.items)
+      if (res.hasMore) {
+        page += 1
+        if (page > 200) return items
+        return next()
+      }
+      return items
+    })
+  }
+  return next()
+}
+
 Page({
   data: {
     // 顶部统计展示数据
@@ -111,6 +157,8 @@ Page({
     selectedDate: '',
     // 当前选中日期下的最近记录（最多 3 条）
     recentRecords: [],
+    recentHasMore: true,
+    recentLoading: false,
     // 准备动画蒙层状态
     showPrep: false,
     showPrepToilet: false,
@@ -156,35 +204,30 @@ Page({
   // 页面显示时初始化选中日期并刷新所有展示数据
   onShow() {
     const app = getApp()
-    this.setData({ isLoggedIn: app.globalData.isLoggedIn })
-    
-    const todayStr = toDateStr(new Date())
-    if (!this.data.selectedDate) {
-      this.setData({ selectedDate: todayStr })
+    const finish = () => {
+      this.setData({ isLoggedIn: app.globalData.isLoggedIn })
+      const todayStr = toDateStr(new Date())
+      if (!this.data.selectedDate) {
+        this.setData({ selectedDate: todayStr })
+      }
+      this.refresh()
     }
-    this.refresh()
+    app.ensureLoggedIn().then(finish).catch(finish)
   },
 
-  // 获取手机号并登录
-  onGetPhoneNumber(e) {
-    this.setData({ poopBtnActive: false })
-    if (e.detail.errMsg === 'getPhoneNumber:ok') {
-      const app = getApp()
-      // e.detail.code 是小程序获取手机号的凭证
-      wx.showLoading({ title: '登录中...' })
-      app.login({ 
-        phone: '138****' + Math.floor(Math.random() * 9000 + 1000), // 模拟获取到的手机号
-        nickName: '拉屎达人'
-      }).then(() => {
+  ensureLogin() {
+    const app = getApp()
+    wx.showLoading({ title: '登录中...' })
+    return app.ensureLoggedIn()
+      .then(() => {
         wx.hideLoading()
         this.setData({ isLoggedIn: true })
-        wx.showToast({ title: '登录成功', icon: 'success' })
-        // 登录成功后刷新页面显示统计和记录，由用户再次点击触发记录
-        this.refresh()
       })
-    } else {
-      wx.showToast({ title: '登录失败', icon: 'none' })
-    }
+      .catch(err => {
+        wx.hideLoading()
+        wx.showToast({ title: err && err.message ? err.message : '登录失败', icon: 'none' })
+        throw err
+      })
   },
 
   // 页面隐藏时清理动画计时器，避免定时任务泄漏
@@ -199,37 +242,64 @@ Page({
 
   // 统一刷新：读取缓存记录 -> 计算统计 -> 构建列表和日历
   refresh() {
-    const records = getRecords().slice()
-    // 按创建时间倒序，保证最近记录优先
-    records.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-    const stats = buildStats(records)
+    const app = getApp()
+    const isLoggedIn = !!(app && app.globalData && app.globalData.isLoggedIn)
+    if (!isLoggedIn) {
+      this._recentBuffer = []
+      this._recentPage = 0
+      this._recentPageHasMore = false
+      this._dailyCounts = {}
+      this.setData({
+        isLoggedIn: false,
+        recentRecords: [],
+        recentHasMore: false,
+        stats: { todayCount: 0, totalCount: 0, streakDays: 0 }
+      })
+      return
+    }
+
     const selectedDate = this.data.selectedDate || toDateStr(new Date())
+    this.setData({ recentLoading: true, recentHasMore: true })
 
-    // 仅展示当前选中日期下的记录，最多 3 条
-    const filtered = records.filter(r => r.date === selectedDate)
-    const recentRecords = filtered.slice(0, 3).map(r => ({
-      ...r,
-      // 补充用于 UI 展示的衍生字段
-      displayDate: formatDisplayDate(r.date),
-      typeLabel: (this.data.typeOptions.find(o => o.value === r.type) || {}).label || r.type,
-      feelingLabel: (this.data.feelingOptions.find(o => o.value === r.feeling) || {}).label || r.feeling,
-      typeClass: getTypeClass(r.type)
-    }))
+    Promise.all([request('/home'), fetchRecordsPage(1, 10), fetchAllRecordsPaged(200)])
+      .then(([homeStats, recentRes, allRecords]) => {
+        const allList = Array.isArray(allRecords) ? allRecords : []
+        const fallbackStats = buildStats(allList)
+        const stats = {
+          todayCount: homeStats && typeof homeStats.todayCount === 'number' ? homeStats.todayCount : fallbackStats.todayCount,
+          totalCount: homeStats && typeof homeStats.totalCount === 'number' ? homeStats.totalCount : fallbackStats.totalCount,
+          streakDays: homeStats && typeof homeStats.streakDays === 'number' ? homeStats.streakDays : fallbackStats.streakDays
+        }
 
-    // 基于记录日期集合构建日历数据
-    const dailyCounts = getDailyCounts(records)
-    const d = selectedDate.split('-').map(v => parseInt(v, 10))
-    const year = d[0] || new Date().getFullYear()
-    const month = d[1] || new Date().getMonth() + 1
-    const calendarDays = buildMonthCalendar(year, month, selectedDate, dailyCounts)
+        const items = recentRes && Array.isArray(recentRes.items) ? recentRes.items : []
+        const mapped = items.map(r => mapRecordForUI(r, this.data.typeOptions, this.data.feelingOptions))
+        const recentRecords = mapped.slice(0, 3)
+        this._recentBuffer = mapped.slice(3)
+        this._recentPage = 1
+        this._recentPageHasMore = !!(recentRes && recentRes.hasMore)
 
-    this.setData({
-      stats,
-      recentRecords,
-      calendarYear: year,
-      calendarMonth: month,
-      calendarDays
-    })
+        const dailyCounts = getDailyCounts(allList)
+        this._dailyCounts = dailyCounts
+        const d = selectedDate.split('-').map(v => parseInt(v, 10))
+        const year = d[0] || new Date().getFullYear()
+        const month = d[1] || new Date().getMonth() + 1
+        const calendarDays = buildMonthCalendar(year, month, selectedDate, dailyCounts)
+
+        const recentHasMore = (this._recentBuffer && this._recentBuffer.length > 0) || this._recentPageHasMore
+        this.setData({
+          stats,
+          recentRecords,
+          recentHasMore,
+          recentLoading: false,
+          calendarYear: year,
+          calendarMonth: month,
+          calendarDays
+        })
+      })
+      .catch(err => {
+        this.setData({ recentLoading: false })
+        wx.showToast({ title: err && err.message ? err.message : '刷新失败', icon: 'none' })
+      })
   },
 
   // 占位空函数：用于阻止遮罩层点击事件穿透
@@ -259,7 +329,7 @@ Page({
       y -= 1
       m = 12
     }
-    const dailyCounts = getDailyCounts(getRecords())
+    const dailyCounts = this._dailyCounts || {}
     const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dailyCounts)
     this.setData({ calendarYear: y, calendarMonth: m, calendarDays })
   },
@@ -272,7 +342,7 @@ Page({
       y += 1
       m = 1
     }
-    const dailyCounts = getDailyCounts(getRecords())
+    const dailyCounts = this._dailyCounts || {}
     const calendarDays = buildMonthCalendar(y, m, this.data.selectedDate, dailyCounts)
     this.setData({ calendarYear: y, calendarMonth: m, calendarDays })
   },
@@ -298,30 +368,37 @@ Page({
   // 点击“拉一次”后先展示准备动画，再打开添加记录弹窗
   startAddRecord() {
     this.setData({ poopBtnActive: false })
-    const now = new Date()
-    const time = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`
-    const date = this.data.selectedDate || toDateStr(now)
-    this.clearPrepTimers()
-    this.setData({
-      showPrep: true,
-      showPrepToilet: false,
-      showPrepSplash: false,
-      showPrepBottomText: false,
-      form: { date, time, type: 'normal', feeling: 'comfortable', note: '' }
-    })
-    // 分阶段控制“马桶/水花/底部文案”出现
-    this._prepToiletTimer = setTimeout(() => {
-      this.setData({ showPrepToilet: true })
-    }, 180)
-    this._prepSplashTimer = setTimeout(() => {
-      this.setData({ showPrepSplash: true })
-    }, 1120)
-    this._prepBottomTextTimer = setTimeout(() => {
-      this.setData({ showPrepBottomText: true })
-    }, 1260)
-    this._prepFinishTimer = setTimeout(() => {
-      this.setData({ showPrep: false, showAddSheet: true })
-    }, 1580)
+    const app = getApp()
+    const openSheet = () => {
+      const now = new Date()
+      const time = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`
+      const date = this.data.selectedDate || toDateStr(now)
+      this.clearPrepTimers()
+      this.setData({
+        showPrep: true,
+        showPrepToilet: false,
+        showPrepSplash: false,
+        showPrepBottomText: false,
+        form: { date, time, type: 'normal', feeling: 'comfortable', note: '' }
+      })
+      this._prepToiletTimer = setTimeout(() => {
+        this.setData({ showPrepToilet: true })
+      }, 180)
+      this._prepSplashTimer = setTimeout(() => {
+        this.setData({ showPrepSplash: true })
+      }, 1120)
+      this._prepBottomTextTimer = setTimeout(() => {
+        this.setData({ showPrepBottomText: true })
+      }, 1260)
+      this._prepFinishTimer = setTimeout(() => {
+        this.setData({ showPrep: false, showAddSheet: true })
+      }, 1580)
+    }
+    if (!(app && app.globalData && app.globalData.isLoggedIn)) {
+      this.ensureLogin().then(openSheet).catch(() => {})
+      return
+    }
+    openSheet()
   },
 
   // 关闭添加记录弹窗
@@ -371,6 +448,66 @@ Page({
     this.setData({ 'form.note': e.detail.value })
   },
 
+  onReachBottom() {
+    this.loadMoreRecentRecords()
+  },
+
+  loadMoreRecentRecords() {
+    const app = getApp()
+    if (!(app && app.globalData && app.globalData.isLoggedIn)) return
+    if (this.data.recentLoading) return
+    if (!this.data.recentHasMore) return
+
+    const current = Array.isArray(this.data.recentRecords) ? this.data.recentRecords : []
+    let need = current.length < 10 ? (10 - current.length) : 10
+    if (need <= 0) need = 10
+
+    const buffer = Array.isArray(this._recentBuffer) ? this._recentBuffer.slice() : []
+    const append = []
+    const take = buffer.splice(0, need)
+    append.push(...take)
+    need -= take.length
+
+    const finish = () => {
+      this._recentBuffer = buffer
+      const nextRecords = current.concat(append)
+      const hasMore = (buffer.length > 0) || !!this._recentPageHasMore
+      this.setData({
+        recentRecords: nextRecords,
+        recentHasMore: hasMore,
+        recentLoading: false
+      })
+    }
+
+    this.setData({ recentLoading: true })
+
+    if (need <= 0) {
+      finish()
+      return
+    }
+    if (!this._recentPageHasMore) {
+      finish()
+      return
+    }
+
+    const nextPage = (this._recentPage || 1) + 1
+    fetchRecordsPage(nextPage, 10)
+      .then(res => {
+        const mapped = (res.items || []).map(r => mapRecordForUI(r, this.data.typeOptions, this.data.feelingOptions))
+        const addNow = mapped.slice(0, need)
+        const left = mapped.slice(need)
+        append.push(...addNow)
+        buffer.push(...left)
+        this._recentPage = nextPage
+        this._recentPageHasMore = !!res.hasMore
+        finish()
+      })
+      .catch(err => {
+        this.setData({ recentLoading: false })
+        wx.showToast({ title: err && err.message ? err.message : '加载失败', icon: 'none' })
+      })
+  },
+
   // 保存记录：校验必填 -> 写入缓存 -> 刷新页面
   saveRecord() {
     const { date, time, type, feeling, note } = this.data.form
@@ -378,21 +515,24 @@ Page({
       wx.showToast({ title: '请选择类型和感受', icon: 'none' })
       return
     }
-    const record = {
-      id: `${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      date,
-      time,
-      type,
-      feeling,
-      note: (note || '').trim(),
-      createdAt: Date.now()
-    }
-    const list = getRecords().slice()
-    list.unshift(record)
-    saveRecords(list)
-    this.setData({ showAddSheet: false })
-    wx.showToast({ title: '已保存', icon: 'success' })
-    this.refresh()
+    request('/records', {
+      method: 'POST',
+      data: {
+        date,
+        time,
+        type,
+        feeling,
+        note: (note || '').trim()
+      }
+    })
+      .then(() => {
+        this.setData({ showAddSheet: false })
+        wx.showToast({ title: '已保存', icon: 'success' })
+        this.refresh()
+      })
+      .catch(err => {
+        wx.showToast({ title: err && err.message ? err.message : '保存失败', icon: 'none' })
+      })
   },
 
   // 删除记录：二次确认后从缓存移除并刷新
@@ -406,9 +546,14 @@ Page({
       confirmColor: '#e24d4d',
       success: res => {
         if (!res.confirm) return
-        const list = getRecords().filter(r => r.id !== id)
-        saveRecords(list)
-        this.refresh()
+        request(`/records/${id}`, { method: 'DELETE' })
+          .then(() => {
+            wx.showToast({ title: '已删除', icon: 'success' })
+            this.refresh()
+          })
+          .catch(err => {
+            wx.showToast({ title: err && err.message ? err.message : '删除失败', icon: 'none' })
+          })
       }
     })
   }

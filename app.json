@@ -12,8 +12,8 @@
     "navigationBarTextStyle": "black"
   },
   "tabBar": {
-    "color": "#999999",
-    "selectedColor": "#1296db",
+    "color": "#9aa0a6",
+    "selectedColor": "#ff7a24",
     "backgroundColor": "#FBF3E8",
     "borderStyle": "white",
     "list": [

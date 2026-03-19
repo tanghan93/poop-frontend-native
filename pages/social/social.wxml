@@ -1,5 +1,7 @@
 <!--pages/social/social.wxml-->
 <view class="container">
+  <!-- feed 结构示例：
+       { id, user: { nickname }, created_at, duration, color, shape, note } -->
   <block wx:if="{{feed.length > 0}}">
     <view class="feed-item" wx:for="{{feed}}" wx:key="id">
       <view class="feed-header">
