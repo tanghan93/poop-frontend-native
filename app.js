@@ -2,6 +2,11 @@ const USER_KEY = 'poop_user_v1'
 const TOKEN_KEY = 'token'
 const BASE_URL_KEY = 'poop_base_url_v1'
 const MOCK_OPENID_KEY = 'poop_mock_openid_v1'
+const CLOUD_HOSTING_ENV = 'fastapi-2gimmxud3d4ef3e5'
+const CLOUD_HOSTING_SERVICE = 'poop-backend'
+const DEFAULT_PROFILE_NICKNAME = '噗噗'
+const backendConfig = require('./backend.config')
+const request = require('./utils/request')
 
 function getPlatform() {
   try {
@@ -39,13 +44,149 @@ function getOrCreateMockOpenid() {
   return v
 }
 
+function normalizeCloudHostingConfig(cloudHosting) {
+  if (!cloudHosting) {
+    return {
+      env: '',
+      service: ''
+    }
+  }
+
+  if (typeof cloudHosting === 'string') {
+    return {
+      env: String(cloudHosting),
+      service: ''
+    }
+  }
+
+  return {
+    env: String(cloudHosting.env || ''),
+    service: String(cloudHosting.service || '')
+  }
+}
+
+function getDefaultCloudHostingConfig(baseUrl, currentCloudHosting) {
+  const inferred = request.inferCloudHostingConfig(baseUrl)
+  if (!inferred.env && !inferred.service) {
+    return {
+      env: '',
+      service: ''
+    }
+  }
+  const current = normalizeCloudHostingConfig(currentCloudHosting)
+  return {
+    env: current.env || inferred.env || CLOUD_HOSTING_ENV || '',
+    service: current.service || inferred.service || CLOUD_HOSTING_SERVICE || ''
+  }
+}
+
+function getConfiguredBackend() {
+  const config = backendConfig && typeof backendConfig === 'object' ? backendConfig : {}
+  const targets = config.targets && typeof config.targets === 'object' ? config.targets : {}
+  const activeTarget = String(config.activeTarget || '').trim()
+  const target = (activeTarget && targets[activeTarget]) || targets.cloud || null
+  const baseUrl = String(target && target.baseUrl ? target.baseUrl : '').trim().replace(/\/+$/, '')
+  return {
+    baseUrl,
+    cloudHosting: getDefaultCloudHostingConfig(baseUrl, target && target.cloudHosting ? target.cloudHosting : null),
+    useStoredBaseUrl: !!config.useStoredBaseUrl
+  }
+}
+
+function normalizeProfileNickname(nickname) {
+  const raw = String(nickname || '').trim()
+  const replaced = raw ? raw.replace(/微信用户/g, DEFAULT_PROFILE_NICKNAME).trim() : ''
+  if (!replaced || /^[?？]+$/.test(replaced)) {
+    return DEFAULT_PROFILE_NICKNAME
+  }
+  return replaced || DEFAULT_PROFILE_NICKNAME
+}
+
+function getUserNickname(userInfo) {
+  if (!userInfo) return ''
+  return String(
+    userInfo.wechatNickName ||
+    userInfo.wechatNickname ||
+    userInfo.nickname ||
+    userInfo.nickName ||
+    ''
+  ).trim()
+}
+
+function getUserAvatarUrl(userInfo) {
+  if (!userInfo) return ''
+  return String(
+    userInfo.avatarUrl ||
+    userInfo.avatar ||
+    userInfo.wechatAvatarUrl ||
+    ''
+  ).trim()
+}
+
+function normalizeUserInfo(userInfo) {
+  if (!userInfo) return null
+  const nickName = normalizeProfileNickname(getUserNickname(userInfo))
+  const avatarUrl = getUserAvatarUrl(userInfo)
+  return {
+    ...userInfo,
+    nickName,
+    nickname: nickName,
+    avatarUrl,
+    avatar: avatarUrl || userInfo.avatar || ''
+  }
+}
+
+function isProfileApiMissingError(err) {
+  if (!err) return false
+  const message = String(err.message || err.errMsg || '').toLowerCase()
+  return message.includes('not found') || message.includes('404')
+}
+
+function mergeUserInfo(currentUserInfo, incomingUserInfo, overrideUserInfo) {
+  const current = normalizeUserInfo(currentUserInfo) || {}
+  const incoming = normalizeUserInfo(incomingUserInfo) || {}
+  const override = normalizeUserInfo(overrideUserInfo) || {}
+  const nickname =
+    getUserNickname(overrideUserInfo) ||
+    getUserNickname(incomingUserInfo) ||
+    current.nickName ||
+    ''
+  const avatarUrl =
+    getUserAvatarUrl(overrideUserInfo) ||
+    getUserAvatarUrl(incomingUserInfo) ||
+    current.avatarUrl ||
+    current.avatar ||
+    ''
+
+  return normalizeUserInfo({
+    ...current,
+    ...incoming,
+    ...override,
+    nickName: nickname,
+    nickname,
+    avatarUrl,
+    avatar: avatarUrl,
+    wechatAvatarUrl: avatarUrl
+  })
+}
+
 App({
   onLaunch() {
-    const storedBaseUrl = wx.getStorageSync(BASE_URL_KEY)
-    if (storedBaseUrl) {
-      this.globalData.baseUrl = String(storedBaseUrl)
+    if (wx.cloud && typeof wx.cloud.init === 'function') {
+      try {
+        wx.cloud.init({})
+      } catch (e) {}
     }
-    // 检查登录状态
+    const configuredBackend = getConfiguredBackend()
+    this.globalData.defaultBaseUrl = configuredBackend.baseUrl
+    this.globalData.baseUrl = configuredBackend.baseUrl
+    this.globalData.cloudHosting = configuredBackend.cloudHosting
+    if (configuredBackend.useStoredBaseUrl) {
+      const storedBaseUrl = wx.getStorageSync(BASE_URL_KEY)
+      if (storedBaseUrl) {
+        this.setBaseUrl(String(storedBaseUrl))
+      }
+    }
     this.checkLoginStatus()
     if (!this.globalData.isLoggedIn) {
       this.ensureLoggedIn().catch(() => {})
@@ -53,7 +194,7 @@ App({
   },
 
   checkLoginStatus() {
-    const userInfo = wx.getStorageSync(USER_KEY)
+    const userInfo = normalizeUserInfo(wx.getStorageSync(USER_KEY))
     const token = wx.getStorageSync(TOKEN_KEY)
     this.globalData.userInfo = userInfo || null
     this.globalData.isLoggedIn = !!token
@@ -66,9 +207,9 @@ App({
     const token = wx.getStorageSync(TOKEN_KEY)
     if (token) {
       this.globalData.isLoggedIn = true
-      const userInfo = wx.getStorageSync(USER_KEY) || null
+      const userInfo = normalizeUserInfo(wx.getStorageSync(USER_KEY)) || null
       this.globalData.userInfo = userInfo
-      return Promise.resolve(userInfo)
+      return this.fetchUserProfile().catch(() => userInfo)
     }
     if (this._loginPromise) return this._loginPromise
     this._loginPromise = this.login({})
@@ -83,20 +224,25 @@ App({
 
   login(loginData) {
     return new Promise((resolve, reject) => {
+      const requestedNickname = loginData && (loginData.nickName || loginData.nickname)
+        ? normalizeProfileNickname(loginData.nickName || loginData.nickname)
+        : ''
+      const requestedAvatarUrl = loginData && (loginData.avatarUrl || loginData.avatar || loginData.wechatAvatarUrl)
+        ? String(loginData.avatarUrl || loginData.avatar || loginData.wechatAvatarUrl).trim()
+        : ''
       const doRequest = (wxCode) => {
-        wx.request({
-          url: `${this.globalData.baseUrl}/auth/login`,
+        request.raw('/auth/login', {
           method: 'POST',
+          skipAuth: true,
           data: {
             phoneCode: '',
-            nickName: '',
+            nickName: requestedNickname,
+            avatarUrl: requestedAvatarUrl,
             wxCode,
             code: wxCode
-          },
-          header: {
-            'content-type': 'application/json'
-          },
-          success: res => {
+          }
+        })
+          .then(res => {
             if (!(res.statusCode >= 200 && res.statusCode < 300)) {
               const body = res.data || {}
               const detail = Array.isArray(body.detail) ? body.detail : []
@@ -135,7 +281,21 @@ App({
             }
 
             wx.setStorageSync(TOKEN_KEY, token)
-            const nextUserInfo = userInfo || null
+            const currentUserInfo =
+              this.globalData.userInfo ||
+              normalizeUserInfo(wx.getStorageSync(USER_KEY)) ||
+              null
+            const nextUserInfo = mergeUserInfo(currentUserInfo, userInfo, {
+              ...(requestedNickname ? {
+                nickName: requestedNickname,
+                nickname: requestedNickname
+              } : {}),
+              ...(requestedAvatarUrl ? {
+                avatarUrl: requestedAvatarUrl,
+                avatar: requestedAvatarUrl,
+                wechatAvatarUrl: requestedAvatarUrl
+              } : {})
+            })
             if (nextUserInfo) {
               wx.setStorageSync(USER_KEY, nextUserInfo)
             }
@@ -143,11 +303,10 @@ App({
 
             this.globalData.isLoggedIn = true
             resolve(nextUserInfo)
-          },
-          fail: err => {
+          })
+          .catch(() => {
             reject(new Error('网络错误'))
-          }
-        })
+          })
       }
 
       const platform = getPlatform()
@@ -175,6 +334,84 @@ App({
     })
   },
 
+  fetchUserProfile() {
+    return request('/auth/profile', {
+      silentStatusCodes: [404]
+    })
+      .then(userInfo => {
+        const nextUserInfo = mergeUserInfo(this.globalData.userInfo, userInfo)
+        if (nextUserInfo) {
+          wx.setStorageSync(USER_KEY, nextUserInfo)
+        }
+        this.globalData.userInfo = nextUserInfo
+        return nextUserInfo
+      })
+      .catch(err => {
+        if (isProfileApiMissingError(err)) {
+          return this.globalData.userInfo || normalizeUserInfo(wx.getStorageSync(USER_KEY)) || null
+        }
+        throw err
+      })
+  },
+
+  syncProfileToServer(profileData) {
+    const payload = {}
+    if (profileData && Object.prototype.hasOwnProperty.call(profileData, 'nickName')) {
+      payload.nickName = normalizeProfileNickname(profileData.nickName)
+    } else if (profileData && Object.prototype.hasOwnProperty.call(profileData, 'nickname')) {
+      payload.nickName = normalizeProfileNickname(profileData.nickname)
+    }
+    if (profileData && (
+      Object.prototype.hasOwnProperty.call(profileData, 'avatarUrl') ||
+      Object.prototype.hasOwnProperty.call(profileData, 'avatar') ||
+      Object.prototype.hasOwnProperty.call(profileData, 'wechatAvatarUrl')
+    )) {
+      payload.avatarUrl = String(
+        profileData.avatarUrl ||
+        profileData.avatar ||
+        profileData.wechatAvatarUrl ||
+        ''
+      ).trim()
+    }
+    return request('/auth/profile', {
+      method: 'PUT',
+      data: payload,
+      silentStatusCodes: [404]
+    }).then(userInfo => {
+      const nextUserInfo = mergeUserInfo(this.globalData.userInfo, userInfo, payload)
+      if (nextUserInfo) {
+        wx.setStorageSync(USER_KEY, nextUserInfo)
+      }
+      this.globalData.userInfo = nextUserInfo
+      return nextUserInfo
+    }).catch(err => {
+      if (!isProfileApiMissingError(err)) {
+        throw err
+      }
+      return this.login(payload).then(userInfo => {
+        const nextUserInfo = mergeUserInfo(this.globalData.userInfo, userInfo, payload)
+        if (nextUserInfo) {
+          wx.setStorageSync(USER_KEY, nextUserInfo)
+        }
+        this.globalData.userInfo = nextUserInfo
+        this.globalData.isLoggedIn = true
+        return nextUserInfo
+      })
+    })
+  },
+
+  syncNicknameToServer(nickName) {
+    return this.syncProfileToServer({
+      nickName
+    })
+  },
+
+  syncAvatarToServer(avatarUrl) {
+    return this.syncProfileToServer({
+      avatarUrl
+    })
+  },
+
   logout() {
     wx.removeStorageSync(USER_KEY)
     wx.removeStorageSync(TOKEN_KEY)
@@ -182,15 +419,31 @@ App({
     this.globalData.isLoggedIn = false
   },
 
-  setBaseUrl(url) {
-    const v = String(url || '')
+  getBaseUrl() {
+    return this.globalData.baseUrl || this.globalData.defaultBaseUrl || ''
+  },
+
+  setBaseUrl(url, cloudHosting) {
+    const fallbackUrl = this.globalData.defaultBaseUrl || getConfiguredBackend().baseUrl
+    const v = String(url || fallbackUrl).trim().replace(/\/+$/, '') || fallbackUrl
     this.globalData.baseUrl = v
+    this.globalData.cloudHosting =
+      typeof cloudHosting === 'undefined'
+        ? getDefaultCloudHostingConfig(v, this.globalData.cloudHosting)
+        : normalizeCloudHostingConfig(cloudHosting)
     wx.setStorageSync(BASE_URL_KEY, v)
   },
 
   globalData: {
+    ...(() => {
+      const configuredBackend = getConfiguredBackend()
+      return {
+        defaultBaseUrl: configuredBackend.baseUrl,
+        baseUrl: configuredBackend.baseUrl,
+        cloudHosting: configuredBackend.cloudHosting
+      }
+    })(),
     userInfo: null,
-    isLoggedIn: false,
-    baseUrl: 'https://poop-backend-234375-9-1316913482.sh.run.tcloudbase.com' // 已经替换了云托管外网地址
+    isLoggedIn: false
   }
 })

@@ -31,6 +31,32 @@
 .profile-row {
   display: flex;
   align-items: center;
+  column-gap: 16rpx;
+}
+
+.profile-edit-btn {
+  background: none;
+  padding: 0;
+  margin: 0;
+  border: none;
+  line-height: normal;
+  overflow: visible;
+  width: auto !important;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.profile-edit-btn::after {
+  border: none;
+}
+
+.avatar-btn {
+  width: 136rpx !important;
+  height: 136rpx;
+  flex: 0 0 136rpx;
 }
 
 .avatar {
@@ -41,7 +67,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-right: 26rpx;
+  position: relative;
+  overflow: hidden;
 }
 
 .avatar-text {
@@ -50,9 +77,15 @@
   font-size: 50rpx;
 }
 
+.avatar-image {
+  width: 100%;
+  height: 100%;
+}
+
 .profile-info {
   display: flex;
   flex-direction: column;
+  flex: 1;
 }
 
 .profile-name {
@@ -61,10 +94,61 @@
   color: rgba(31, 42, 55, 0.92);
 }
 
+.profile-name-input {
+  width: 5em;
+  min-width: 0;
+  max-width: 260rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  font-size: 40rpx;
+  font-weight: 800;
+  color: rgba(31, 42, 55, 0.92);
+}
+
+.name-edit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding-right: 30rpx;
+}
+
 .profile-subtitle {
   margin-top: 8rpx;
   font-size: 30rpx;
   color: rgba(31, 42, 55, 0.6);
+}
+
+.edit-badge,
+.name-edit-badge {
+  position: absolute;
+  right: 2rpx;
+  bottom: 2rpx;
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 20rpx;
+  background: #ff7a24;
+  border: 4rpx solid #ffffff;
+  box-shadow: 0 8rpx 16rpx rgba(255, 122, 36, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.name-edit-badge {
+  right: -8rpx;
+  bottom: 4rpx;
+}
+
+.edit-badge-text {
+  font-size: 22rpx;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffff;
 }
 
 .profile-stats {

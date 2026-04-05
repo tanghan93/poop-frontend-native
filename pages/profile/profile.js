@@ -1,6 +1,9 @@
-// 我的页：展示登录信息、统计数据，并提供月视图日历
-// 数据来源：poop-backend 接口（/home、/records）
 const request = require('../../utils/request')
+
+const USER_KEY = 'poop_user_v1'
+const DEFAULT_NICKNAME = '用户昵称'
+const DEFAULT_AVATAR_TEXT = 'U'
+const GENERATED_NICKNAME = '噗噗'
 
 function pad2(n) {
   return String(n).padStart(2, '0')
@@ -10,7 +13,6 @@ function toDateStr(d) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 }
 
-// 把记录列表转成日期次数统计，用于日历展示
 function getDailyCounts(records) {
   const counts = {}
   records.forEach(r => {
@@ -19,6 +21,52 @@ function getDailyCounts(records) {
     }
   })
   return counts
+}
+
+function normalizeProfileNickname(nickname) {
+  const raw = String(nickname || '').trim()
+  const replaced = raw ? raw.replace(/微信用户/g, GENERATED_NICKNAME).trim() : ''
+  if (!replaced || /^[?？]+$/.test(replaced)) {
+    return GENERATED_NICKNAME
+  }
+  return replaced || GENERATED_NICKNAME
+}
+
+function getWechatNickname(user) {
+  if (!user) return ''
+  return normalizeProfileNickname(
+    user.wechatNickName ||
+    user.wechatNickname ||
+    user.nickName ||
+    user.nickname ||
+    ''
+  )
+}
+
+function getWechatAvatarUrl(user) {
+  if (!user) return ''
+  return String(
+    user.wechatAvatarUrl ||
+    user.avatarUrl ||
+    user.avatar ||
+    ''
+  ).trim()
+}
+
+function getUserDisplayData(user, isLoggedIn) {
+  const nickname = isLoggedIn ? getWechatNickname(user) : DEFAULT_NICKNAME
+  const avatarUrl = isLoggedIn ? getWechatAvatarUrl(user) : ''
+  const phone = isLoggedIn && user && user.phone ? String(user.phone) : ''
+  return {
+    nickname,
+    nicknameDraft: nickname === DEFAULT_NICKNAME ? '' : nickname,
+    avatarText: nickname ? nickname.slice(0, 1).toUpperCase() : DEFAULT_AVATAR_TEXT,
+    avatarUrl,
+    hasWechatNickname: isLoggedIn && nickname !== DEFAULT_NICKNAME,
+    hasWechatAvatar: isLoggedIn && !!avatarUrl,
+    phone,
+    isLoggedIn: !!isLoggedIn
+  }
 }
 
 function buildMonthCalendar(year, month, selectedDateStr, dailyCounts) {
@@ -85,18 +133,19 @@ function fetchAllRecordsPaged() {
 
 Page({
   data: {
-    // 展示用的用户信息（登录后从 globalData 取值）
-    nickname: '用户昵称',
-    avatarText: 'U',
+    nickname: DEFAULT_NICKNAME,
+    nicknameDraft: '',
+    avatarText: DEFAULT_AVATAR_TEXT,
+    avatarUrl: '',
+    hasWechatNickname: false,
+    hasWechatAvatar: false,
     phone: '',
     isLoggedIn: false,
-    // 展示用统计：总记录、连续天数、使用天数
     stats: {
       totalCount: 0,
       streakDays: 0,
       useDays: 0
     },
-    // 日历弹窗状态与数据
     showCalendar: false,
     weekdays: ['日', '一', '二', '三', '四', '五', '六'],
     selectedDate: '',
@@ -105,26 +154,158 @@ Page({
     calendarDays: []
   },
 
-  onShow() {
-    const app = getApp()
-    const sync = () => {
-      const user = app.globalData.userInfo
-      const isLoggedIn = app.globalData.isLoggedIn
-      const nickname = user && (user.nickname || user.nickName) ? (user.nickname || user.nickName) : '用户昵称'
-      const avatarText = nickname ? nickname.slice(0, 1).toUpperCase() : 'U'
-      const phone = user && user.phone ? user.phone : ''
-      this.setData({
-        nickname,
-        avatarText,
-        phone,
-        isLoggedIn
-      })
-      if (isLoggedIn) this.refresh()
+  beginLoading(title = '加载中...') {
+    const currentCount = this._loadingCount || 0
+    if (!currentCount) {
+      wx.showLoading({ title })
     }
-    app.ensureLoggedIn().then(sync).catch(sync)
+    this._loadingCount = currentCount + 1
   },
 
-  // 刷新统计与日历：读取缓存 -> 计算统计 -> 构建日历网格
+  endLoading() {
+    const currentCount = this._loadingCount || 0
+    if (!currentCount) return
+    const nextCount = currentCount - 1
+    this._loadingCount = nextCount
+    if (!nextCount) {
+      wx.hideLoading()
+    }
+  },
+
+  onHide() {
+    if (this._loadingCount) {
+      this._loadingCount = 0
+      wx.hideLoading()
+    }
+  },
+
+  onShow() {
+    const app = getApp()
+    const user = app.globalData.userInfo
+    const syncDisplayData = (user, isLoggedIn) => {
+      this.setData(getUserDisplayData(user, isLoggedIn))
+    }
+
+    syncDisplayData(app.globalData.userInfo, app.globalData.isLoggedIn)
+
+    if (app.globalData.isLoggedIn && typeof app.fetchUserProfile === 'function') {
+      app.fetchUserProfile()
+        .then(user => {
+          syncDisplayData(user, true)
+        })
+        .catch(() => {})
+    }
+
+    if (app.globalData.isLoggedIn) {
+      this.refresh()
+    }
+  },
+
+  onLogin() {
+    const app = getApp()
+    this.beginLoading('登录中...')
+    app.ensureLoggedIn()
+      .then(user => {
+        if (typeof app.fetchUserProfile === 'function') {
+          return app.fetchUserProfile().catch(() => user)
+        }
+        return user
+      })
+      .then(user => {
+        this.endLoading()
+        const displayData = getUserDisplayData(user, true)
+        this.setData(displayData)
+        wx.showToast({ title: '登录成功', icon: 'success' })
+        this.refresh()
+      })
+      .catch(err => {
+        this.endLoading()
+        wx.showToast({ title: err && err.message ? err.message : '登录失败', icon: 'none' })
+      })
+  },
+
+  updateLocalUserInfo(patch) {
+    const app = getApp()
+    const currentUser = app.globalData.userInfo || {}
+    const nextUser = {
+      ...currentUser,
+      ...patch
+    }
+    app.globalData.userInfo = nextUser
+    wx.setStorageSync(USER_KEY, nextUser)
+    this.setData(getUserDisplayData(nextUser, true))
+    return nextUser
+  },
+
+  onNicknameInput(e) {
+    this.setData({
+      nicknameDraft: e && e.detail && typeof e.detail.value === 'string' ? e.detail.value : ''
+    })
+  },
+
+  onNicknameBlur(e) {
+    if (!this.data.isLoggedIn) return
+    const rawNickname = e && e.detail && typeof e.detail.value === 'string'
+      ? e.detail.value.trim()
+      : ''
+
+    if (!rawNickname) {
+      this.setData({
+        nicknameDraft: this.data.hasWechatNickname ? this.data.nickname : ''
+      })
+      return
+    }
+
+    const nickName = normalizeProfileNickname(rawNickname)
+    const app = getApp()
+    this.beginLoading('保存中...')
+    app.syncNicknameToServer(nickName)
+      .then(user => {
+        this.endLoading()
+        this.updateLocalUserInfo({
+          ...user,
+          wechatNickName: nickName,
+          nickName,
+          nickname: nickName
+        })
+        wx.showToast({ title: '昵称已更新', icon: 'success' })
+      })
+      .catch(err => {
+        this.endLoading()
+        this.setData({
+          nicknameDraft: this.data.hasWechatNickname ? this.data.nickname : ''
+        })
+        wx.showToast({ title: err && err.message ? err.message : '保存失败', icon: 'none' })
+      })
+  },
+
+  onChooseAvatar(e) {
+    if (!this.data.isLoggedIn) return
+    const avatarUrl = e && e.detail && e.detail.avatarUrl ? String(e.detail.avatarUrl) : ''
+    if (!avatarUrl) {
+      wx.showToast({ title: '未获取到头像', icon: 'none' })
+      return
+    }
+
+    const app = getApp()
+    this.beginLoading('保存中...')
+    app.syncAvatarToServer(avatarUrl)
+      .then(user => {
+        this.endLoading()
+        this.updateLocalUserInfo({
+          ...user,
+          wechatAvatarUrl: avatarUrl,
+          avatarUrl,
+          avatar: avatarUrl
+        })
+        wx.showToast({ title: '头像已更新', icon: 'success' })
+      })
+      .catch(err => {
+        this.endLoading()
+        wx.showToast({ title: err && err.message ? err.message : '保存失败', icon: 'none' })
+      })
+  },
+
   refresh() {
     if (!this.data.isLoggedIn) return
     const selectedDate = this.data.selectedDate || toDateStr(new Date())
@@ -157,30 +338,6 @@ Page({
       })
   },
 
-  onLogin() {
-    const app = getApp()
-    wx.showLoading({ title: '登录中...' })
-    app.ensureLoggedIn()
-      .then((user) => {
-        wx.hideLoading()
-        const nickname = user && user.nickName ? user.nickName : '用户昵称'
-        const phone = user && user.phone ? user.phone : ''
-        this.setData({
-          isLoggedIn: true,
-          nickname,
-          avatarText: nickname.slice(0, 1).toUpperCase(),
-          phone
-        })
-        wx.showToast({ title: '登录成功', icon: 'success' })
-        this.refresh()
-      })
-      .catch(err => {
-        wx.hideLoading()
-        wx.showToast({ title: err && err.message ? err.message : '登录失败', icon: 'none' })
-      })
-  },
-
-  // 退出登录：清空缓存中的用户信息与 token（模拟），并重置页面展示
   onLogout() {
     const app = getApp()
     wx.showModal({
@@ -191,8 +348,12 @@ Page({
           app.logout()
           this.setData({
             isLoggedIn: false,
-            nickname: '用户昵称',
-            avatarText: 'U',
+            nickname: DEFAULT_NICKNAME,
+            nicknameDraft: '',
+            avatarText: DEFAULT_AVATAR_TEXT,
+            avatarUrl: '',
+            hasWechatNickname: false,
+            hasWechatAvatar: false,
             phone: '',
             stats: {
               totalCount: 0,
